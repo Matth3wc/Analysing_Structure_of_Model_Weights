@@ -28,6 +28,6 @@ Run in this order; each builds on the previous one.
 | `ablate_heads.py` | Which heads? | Mainly head 6.3 (attends ~100% to the country) and 4.0. |
 | `ov_circuit.py` | Which weight directions? | Head 6.3's OV circuit (`W_O @ W_V`, rank 32) explains its effect exactly; the effect is spread over ~10 singular directions. |
 | `step0_compare.py` | Was head 6.3 like this before training? | No: at `step0` it attends evenly and has no effect; training shrank its weights, halved its effective rank (25.5 → 12.9) and replaced its main directions. |
-| `trajectory.py` | When does it form? (29 checkpoints → `results/trajectory.csv`) | Attention to the country appears by step 1,000, the capital effect by 2,000–4,000; head 6.3 dominates until ~56,000, then shrinks sharply at 62,000–66,000 while other heads take over part of the effect. |
+| `trajectory.py` | When does it form? `python trajectory.py BLOCK HEAD` over 29 checkpoints → `results/trajectory_BLOCK.HEAD.csv` | Head 6.3: attention to the country by step 1,000, capital effect by 2,000–4,000; dominates until ~56,000, then shrinks sharply at 62,000–66,000. Head 4.0: attends to the country at the same time, fades as 6.3 dominates, then partly takes over after 6.3 shrinks; its OV spreads out (effective rank 24.7 → 28.8) while 6.3's concentrates (25.5 → 12.9). |
 
 Blocks are numbered 1–6 and heads 0–3 (head 6.3 = `gpt_neox.layers[5]`, head 3).
