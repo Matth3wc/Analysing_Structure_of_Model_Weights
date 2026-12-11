@@ -71,48 +71,53 @@ def check_fold(model):
     rhs = torch.diag(ln.weight.detach()) @ C @ x / sigma + ln.bias.detach()
     assert torch.allclose(lhs, rhs, atol=1e-5), (lhs - rhs).abs().max()
 
-results, spectra = {}, []
-for label, rev in CHECKPOINTS.items():
-    model = AutoModelForCausalLM.from_pretrained(MODEL, revision=rev, dtype=torch.float32, use_safetensors=True).eval()
-    with torch.no_grad():
-        check_fold(model)
-        for group, name, M, r_max in maps(model):
-            s, e = entropies(M, r_max)
-            results[label, group, name] = e
-            spectra += [dict(checkpoint=label, group=group, name=name, k=k + 1, s=v) for k, v in enumerate(s.tolist())]
-    del model
-print("LayerNorm folding identity verified on real weights: ok\n")
+def main():
+    results, spectra = {}, []
+    for label, rev in CHECKPOINTS.items():
+        model = AutoModelForCausalLM.from_pretrained(MODEL, revision=rev, dtype=torch.float32, use_safetensors=True).eval()
+        with torch.no_grad():
+            check_fold(model)
+            for group, name, M, r_max in maps(model):
+                s, e = entropies(M, r_max)
+                results[label, group, name] = e
+                spectra += [dict(checkpoint=label, group=group, name=name, k=k + 1, s=v) for k, v in enumerate(s.tolist())]
+        del model
+    print("LayerNorm folding identity verified on real weights: ok\n")
 
-keys = [(g, nm) for (lab, g, nm) in results if lab == "final"]
-print(f"{'group':8} {'map':8} {'r_max':>5}  {'S/ln r  final':>13} {'step0':>6} {'change':>7}   "
-      f"{'e^S final':>9} {'step0':>6}   {'p1 final':>8}")
-for g, nm in keys:
-    f, z = results["final", g, nm], results["step0", g, nm]
-    print(f"{g:8} {nm:8} {f['r_max']:>5}  {f['S_norm']:>13.3f} {z['S_norm']:>6.3f} {f['S_norm'] - z['S_norm']:>+7.3f}   "
-          f"{f['eff_rank']:>9.1f} {z['eff_rank']:>6.1f}   {f['p1']:>8.3f}")
-
-print("\nBy group (mean S/ln r_max):")
-for g in dict.fromkeys(g for g, _ in keys):
-    names = [nm for gg, nm in keys if gg == g]
-    mf = sum(results["final", g, nm]["S_norm"] for nm in names) / len(names)
-    mz = sum(results["step0", g, nm]["S_norm"] for nm in names) / len(names)
-    print(f"  {g:8} n={len(names):2}   final {mf:.3f}   step0 {mz:.3f}   change {mf - mz:+.3f}")
-
-order = sorted(keys, key=lambda k: results["final", k[0], k[1]]["S_norm"] - results["step0", k[0], k[1]]["S_norm"])
-print("\nMost ordered by training (largest entropy drop):  "
-      + ",  ".join(f"{g} {nm} {results['final', g, nm]['S_norm'] - results['step0', g, nm]['S_norm']:+.3f}" for g, nm in order[:6]))
-print("Least ordered / gained entropy:                   "
-      + ",  ".join(f"{g} {nm} {results['final', g, nm]['S_norm'] - results['step0', g, nm]['S_norm']:+.3f}" for g, nm in order[-4:]))
-
-os.makedirs("results", exist_ok=True)
-with open("results/spectral_atlas.csv", "w", newline="") as f:
-    w = csv.writer(f)
-    w.writerow(["group", "map", "r_max"] + [f"{m}_{lab}" for lab in CHECKPOINTS for m in ("S_norm", "eff_rank", "S2", "p1")])
+    keys = [(g, nm) for (lab, g, nm) in results if lab == "final"]
+    print(f"{'group':8} {'map':8} {'r_max':>5}  {'S/ln r  final':>13} {'step0':>6} {'change':>7}   "
+          f"{'e^S final':>9} {'step0':>6}   {'p1 final':>8}")
     for g, nm in keys:
-        w.writerow([g, nm, results["final", g, nm]["r_max"]]
-                   + [round(results[lab, g, nm][m], 5) for lab in CHECKPOINTS for m in ("S_norm", "eff_rank", "S2", "p1")])
-with open("results/spectral_atlas_spectra.csv", "w", newline="") as f:
-    w = csv.DictWriter(f, fieldnames=spectra[0].keys())
-    w.writeheader()
-    w.writerows(spectra)
-print("\nwrote results/spectral_atlas.csv and results/spectral_atlas_spectra.csv")
+        f, z = results["final", g, nm], results["step0", g, nm]
+        print(f"{g:8} {nm:8} {f['r_max']:>5}  {f['S_norm']:>13.3f} {z['S_norm']:>6.3f} {f['S_norm'] - z['S_norm']:>+7.3f}   "
+              f"{f['eff_rank']:>9.1f} {z['eff_rank']:>6.1f}   {f['p1']:>8.3f}")
+
+    print("\nBy group (mean S/ln r_max):")
+    for g in dict.fromkeys(g for g, _ in keys):
+        names = [nm for gg, nm in keys if gg == g]
+        mf = sum(results["final", g, nm]["S_norm"] for nm in names) / len(names)
+        mz = sum(results["step0", g, nm]["S_norm"] for nm in names) / len(names)
+        print(f"  {g:8} n={len(names):2}   final {mf:.3f}   step0 {mz:.3f}   change {mf - mz:+.3f}")
+
+    order = sorted(keys, key=lambda k: results["final", k[0], k[1]]["S_norm"] - results["step0", k[0], k[1]]["S_norm"])
+    print("\nMost ordered by training (largest entropy drop):  "
+          + ",  ".join(f"{g} {nm} {results['final', g, nm]['S_norm'] - results['step0', g, nm]['S_norm']:+.3f}" for g, nm in order[:6]))
+    print("Least ordered / gained entropy:                   "
+          + ",  ".join(f"{g} {nm} {results['final', g, nm]['S_norm'] - results['step0', g, nm]['S_norm']:+.3f}" for g, nm in order[-4:]))
+
+    os.makedirs("results", exist_ok=True)
+    with open("results/spectral_atlas.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["group", "map", "r_max"] + [f"{m}_{lab}" for lab in CHECKPOINTS for m in ("S_norm", "eff_rank", "S2", "p1")])
+        for g, nm in keys:
+            w.writerow([g, nm, results["final", g, nm]["r_max"]]
+                       + [round(results[lab, g, nm][m], 5) for lab in CHECKPOINTS for m in ("S_norm", "eff_rank", "S2", "p1")])
+    with open("results/spectral_atlas_spectra.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=spectra[0].keys())
+        w.writeheader()
+        w.writerows(spectra)
+    print("\nwrote results/spectral_atlas.csv and results/spectral_atlas_spectra.csv")
+
+
+if __name__ == "__main__":
+    main()
