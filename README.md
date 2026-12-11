@@ -27,5 +27,7 @@ Run in this order; each builds on the previous one.
 | `ablate_attention.py` | Which components carry it? | Attention in blocks 4–6; MLPs barely matter. |
 | `ablate_heads.py` | Which heads? | Mainly head 6.3 (attends ~100% to the country) and 4.0. |
 | `ov_circuit.py` | Which weight directions? | Head 6.3's OV circuit (`W_O @ W_V`, rank 32) explains its effect exactly; the effect is spread over ~10 singular directions. |
+| `step0_compare.py` | Was head 6.3 like this before training? | No: at `step0` it attends evenly and has no effect; training shrank its weights, halved its effective rank (25.5 → 12.9) and replaced its main directions. |
+| `trajectory.py` | When does it form? (29 checkpoints → `results/trajectory.csv`) | Attention to the country appears by step 1,000, the capital effect by 2,000–4,000; head 6.3 dominates until ~56,000, then shrinks sharply at 62,000–66,000 while other heads take over part of the effect. |
 
 Blocks are numbered 1–6 and heads 0–3 (head 6.3 = `gpt_neox.layers[5]`, head 3).
